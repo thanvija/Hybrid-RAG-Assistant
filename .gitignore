@@ -1,0 +1,14 @@
+# Environment & secrets
+.env
+.streamlit/secrets.toml
+
+# Local vector stores & uploaded PDFs
+vectorstore/
+data/*.pdf
+
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
