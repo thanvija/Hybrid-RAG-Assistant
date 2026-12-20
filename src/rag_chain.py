@@ -68,12 +68,14 @@ def build_llm(config: AppConfig) -> ChatOpenAI:
     )
 
 
-def build_rag_chain(retriever: EnsembleRetriever, llm: ChatOpenAI, top_k: int = 5):
-    if top_k < 1:
-        raise ValueError("top_k must be at least 1.")
-
-    # Existing chain implementation
+def build_rag_chain(
+    retriever: EnsembleRetriever,
+    llm: ChatOpenAI,
+    top_k: int = 5,
+):
     """Build a pure LCEL RAG chain returning both answer text and source documents."""
+    if top_k < 1:
+        raise RetrievalError("top_k must be at least 1.")
     prompt = ChatPromptTemplate.from_messages(
         [
             ("system", SYSTEM_PROMPT),
@@ -125,8 +127,12 @@ def answer_question(
             "Failed to generate an answer. Please verify your API key, network connectivity, and try again."
         ) from exc
 
+    answer = result.get("answer")
+    if not isinstance(answer, str) or not answer.strip():
+        raise GenerationError("The model returned an empty answer.")
+
     return {
-        "answer": result.get("answer", ""),
+        "answer": answer,
         "sources": result.get("documents", []),
         "query": clean_query,
     }

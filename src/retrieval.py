@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import math
 import json
+import hashlib
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Any, List, Tuple
@@ -319,7 +320,16 @@ def build_embeddings(config: AppConfig) -> Embeddings:
 
 def _index_subdir(config: AppConfig, pdf_path: Path, chunk_size: int, chunk_overlap: int) -> Path:
     pdf_hash = compute_sha256(pdf_path)[:12]
-    folder_name = f"{config.embedding_provider}_{pdf_hash}_{chunk_size}_{chunk_overlap}"
+    if config.embedding_provider.lower() == "openai":
+        embedding_model = config.openai_embedding_model
+    else:
+        embedding_model = config.hf_embedding_model
+    identity = f"{config.embedding_provider.lower()}:{embedding_model}"
+    model_hash = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:12]
+    folder_name = (
+        f"{config.embedding_provider.lower()}_{model_hash}_{pdf_hash}"
+        f"_{chunk_size}_{chunk_overlap}"
+    )
     return resolve_safe_path(config.index_dir, folder_name)
 
 

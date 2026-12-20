@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -13,6 +14,8 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.exceptions import (
+    ConfigurationError,
+    GenerationError,
     IngestionError,
     RetrievalError,
     SecurityValidationError,
@@ -21,11 +24,17 @@ from src.ingestion import load_pdf_documents, split_documents_fixed_size
 from src.retrieval import (
     BM25Retriever,
     FAISSVectorStore,
+    _index_subdir,
     build_hybrid_retriever,
     normalize_weights,
 )
 from src.config import AppConfig
-from src.rag_chain import format_docs_with_citations
+from src.rag_chain import (
+    answer_question,
+    build_llm,
+    build_rag_chain,
+    format_docs_with_citations,
+)
 from langchain_core.documents import Document
 from langchain_core.embeddings import Embeddings
 from src.security import (
@@ -226,3 +235,41 @@ def test_citation_formatter_handles_missing_and_present_metadata():
     formatted = format_docs_with_citations([doc])
     assert "[Excerpt 1 | report.pdf | Page 7 | Chunk 12]" in formatted
     assert "Investment figure" in formatted
+
+
+def test_embedding_cache_identity_changes_with_model(tmp_path: Path):
+    pdf_path = tmp_path / "report.pdf"
+    pdf_path.write_bytes(b"%PDF-test")
+    base = replace(
+        AppConfig(),
+        index_dir=tmp_path / "vectorstore",
+        hf_embedding_model="model-a",
+    )
+    model_a = _index_subdir(base, pdf_path, 800, 120)
+
+    changed = replace(base, hf_embedding_model="model-b")
+    model_b = _index_subdir(changed, pdf_path, 800, 120)
+
+    assert model_a != model_b
+    assert model_a.name.startswith("huggingface_")
+    assert model_b.name.startswith("huggingface_")
+
+
+def test_build_llm_requires_api_key():
+    with pytest.raises(ConfigurationError, match="OPENAI_API_KEY"):
+        build_llm(replace(AppConfig(), openai_api_key=None))
+
+
+def test_rag_chain_rejects_invalid_top_k():
+    with pytest.raises(RetrievalError, match="top_k"):
+        build_rag_chain(None, None, top_k=0)
+
+
+def test_answer_question_rejects_empty_model_answer():
+    class _EmptyChain:
+        def invoke(self, query: str):
+            del query
+            return {"answer": "  ", "documents": []}
+
+    with pytest.raises(GenerationError, match="empty answer"):
+        answer_question(_EmptyChain(), "What is the investment figure?", AppConfig())
